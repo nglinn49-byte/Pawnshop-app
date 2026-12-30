@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>အပေါင်ဆိုင် စီမံခန့်ခွဲမှု App</title>
+  <style>
+    :root {
+      --bg: #f3f5f8;
+      --card: #ffffff;
+      --primary: #0f4c81;
+      --primary-dark: #093256;
+      --accent: #0f9d58;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .hidden { display: none !important; }
+
+    /* Auth Gate */
+    .auth-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+      border: 1px solid var(--border);
+    }
+    h1, h2, h3 { margin: 0 0 10px; }
+    p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+      background: #fff;
+    }
+    button {
+      width: 100%;
+      padding: 11px 14px;
+      border: 0;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--primary);
+      color: #fff;
+      margin-top: 10px;
+    }
+    button.secondary { background: #e5e7eb; color: var(--text); }
+    button.success { background: var(--accent); }
+    button.danger { background: var(--danger); }
+    button.small { width: auto; padding: 6px 10px; font-size: 12px; margin-top: 0; }
+    .tabs-auth { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tabs-auth button { margin-top: 0; }
+    .status-box {
+      padding: 12px;
+      border-radius: 10px;
+      margin-top: 12px;
+      font-size: 13px;
+      border: 1px solid #fde68a;
+      background: #fffbeb;
+      color: #92400e;
+    }
+    .err-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-top: 10px;
+      font-size: 13px;
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+
+    /* Main App */
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--primary); color: #fff;
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .container { max-width: 900px; margin: 0 auto; padding: 14px; }
+    .grid-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+    @media (min-width: 640px) { .grid-stats { grid-template-columns: repeat(4, 1fr); } }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; margin-bottom: 12px;
+    }
+    .stat-val { font-size: 20px; font-weight: 700; color: var(--primary-dark); }
+    .nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
+      background: #fff; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-around; padding: 6px 4px;
+    }
+    .nav button {
+      background: transparent; color: var(--muted); margin: 0;
+      padding: 6px 8px; font-size: 12px; width: auto;
+    }
+    .nav button.active { color: var(--primary); font-weight: 700; }
+    .pb-safe { padding-bottom: 74px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .b-active { background: #dcfce7; color: #166534; }
+    .b-pending { background: #fef3c7; color: #92400e; }
+    .b-closed { background: #e5e7eb; color: #374151; }
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+  <!-- AUTH / APPROVAL GATE -->
+  <div id="authGate" class="auth-wrap">
+    <div class="auth-card">
+      <h2>အပေါင်ဆိုင် App Login</h2>
+      <p>ပိုင်ရှင်၏ ခွင့်ပြုချက် (Approved) ရရှိပြီးမှသာ စာရင်းများကို ဝင်ရောက်ကြည့်ရှုနိုင်ပါမည်။</p>
+
+      <div class="tabs-auth">
+        <button id="tabLogin" type="button" onclick="switchAuthMode('login')">Login</button>
+        <button id="tabRegister" type="button" class="secondary" onclick="switchAuthMode('register')">Register</button>
+      </div>
+
+      <label>Email</label>
+      <input id="authEmail" type="email" placeholder="staff@example.com" />
+
+      <label>Password</label>
+      <input id="authPassword" type="password" placeholder="အနည်းဆုံး ၆ လုံး" />
+
+      <div id="registerExtra" class="hidden">
+        <label>အမည် / ဌာန</label>
+        <input id="authName" type="text" placeholder="ဥပမာ - မောင်မောင် (Counter 1)" />
+      </div>
+
+      <button id="authSubmitBtn" type="button" onclick="handleAuthSubmit()">Login ဝင်မည်</button>
+
+      <div id="pendingBox" class="status-box hidden">
+        <strong>ခွင့်ပြုချက် စောင့်ဆိုင်းနေဆဲ ဖြစ်ပါသည်</strong>
+        <p id="pendingMeta" style="margin-top:6px;"></p>
+        <button type="button" class="secondary" onclick="recheckApproval()">ခွင့်ပြုချက် ပြန်စစ်မည်</button>
+        <button type="button" class="danger" onclick="logoutUser()">Logout</button>
+      </div>
+
+      <div id="authError" class="err-box hidden"></div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="mainApp" class="hidden pb-safe">
+    <header>
+      <div>
+        <strong id="shopTitle">အပေါင်ဆိုင် စီမံခန့်ခွဲမှု</strong>
+        <div id="userRoleLabel" style="font-size:11px; opacity:0.9;"></div>
+      </div>
+      <button type="button" class="small secondary" onclick="logoutUser()">ထွက်ရန်</button>
+    </header>
+
+    <div class="container">
+      <!-- DASHBOARD -->
+      <section id="view-dashboard">
+        <div class="grid-stats">
+          <div class="card"><p>လက်ရှိ အပေါင်ပမာဏ</p><div id="statPrincipal" class="stat-val">0</div></div>
+          <div class="card"><p>တက်ကြွ စာချုပ်</p><div id="statActiveCount" class="stat-val">0</div></div>
+          <div class="card"><p>ခန့်မှန်း အတိုးဝင်ငွေ</p><div id="statInterest" class="stat-val">0</div></div>
+          <div class="card"><p>ရွေးယူပြီး စာချုပ်</p><div id="statClosedCount" class="stat-val">0</div></div>
+        </div>
+
+        <div class="card">
+          <h3>အမြန်လုပ်ဆောင်ချက်များ</h3>
+          <div class="row-actions">
+            <button type="button" class="small success" onclick="switchView('new')">+ အပေါင်သစ်သွင်း</button>
+            <button type="button" class="small" onclick="exportCSV()">CSV Export</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- NEW PAWN -->
+      <section id="view-new" class="hidden">
+        <div class="card">
+          <h3>အပေါင်စာချုပ် အသစ်ထည့်ရန်</h3>
+          <label>ဖောက်သည် အမည်</label>
+          <input id="pCustomer" type="text" placeholder="ဥပမာ - ဦးအေး" />
+          <label>ဖုန်းနံပါတ် / NRC</label>
+          <input id="pPhone" type="text" placeholder="09-..." />
+          <label>ပစ္စည်းအမျိုးအစား နှင့် အသေးစိတ်</label>
+          <textarea id="pItem" rows="2" placeholder="ဥပမာ - ရွှေဆွဲကြိုး ၁ ကျပ်သား ၂ ပဲ"></textarea>
+          <label>အပေါင်ငွေ (MMK)</label>
+          <input id="pAmount" type="number" min="0" placeholder="500000" />
+          <label>လစဉ် အတိုးနှုန်း (%)</label>
+          <input id="pRate" type="number" step="0.1" value="3" />
+          <label>ကာလ (လ)</label>
+          <input id="pMonths" type="number" min="1" value="3" />
+          <button type="button" class="success" onclick="addPawn()">စာချုပ် သိမ်းဆည်းမည်</button>
+        </div>
+      </section>
+
+      <!-- CONTRACTS -->
+      <section id="view-list" class="hidden">
+        <div class="card">
+          <h3>စာချုပ်စာရင်း</h3>
+          <input id="searchInput" type="text" placeholder="အမည် သို့မဟုတ် ပစ္စည်း ရှာရန်..." oninput="renderPawns()" style="margin-bottom:10px;" />
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>ဖောက်သည်</th>
+                  <th>ပစ္စည်း</th>
+                  <th>ငွေရင်း</th>
+                  <th>အခြေအနေ</th>
+                  <th>လုပ်ဆောင်ချက်</th>
+                </tr>
+              </thead>
+              <tbody id="pawnTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- OWNER APPROVAL PANEL -->
+      <section id="view-users" class="hidden">
+        <div class="card">
+          <h3>User ခွင့်ပြုချက် စီမံခန့်ခွဲမှု (Owner Only)</h3>
+          <p>Staff များ Login ဝင်နိုင်ရန် Approve နှိပ်ပေးပါ။</p>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Email / အမည်</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <nav class="nav">
+      <button type="button" class="active" data-v="dashboard" onclick="switchView('dashboard')">Dashboard</button>
+      <button type="button" data-v="new" onclick="switchView('new')">အပေါင်သစ်</button>
+      <button type="button" data-v="list" onclick="switchView('list')">စာချုပ်များ</button>
+      <button type="button" id="navUsers" class="hidden" data-v="users" onclick="switchView('users')">ခွင့်ပြုချက်</button>
+    </nav>
+  </div>
+
+  <!-- Firebase Modular SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, onAuthStateChanged, signInWithEmailAndPassword,
+      createUserWithEmailAndPassword, signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, setDoc, collection, getDocs,
+      addDoc, updateDoc, serverTimestamp, query, orderBy
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // TODO: ကိုယ့် Firebase Console config ဖြင့် အစားထိုးပါ
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "
