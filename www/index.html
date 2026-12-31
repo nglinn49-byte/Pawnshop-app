@@ -135,10 +135,10 @@
       </div>
 
       <label>Email</label>
-      <input id="authEmail" type="email" placeholder="staff@example.com" />
+      <input id="authEmail" type="email" placeholder="staff@example.com" autocomplete="email" />
 
       <label>Password</label>
-      <input id="authPassword" type="password" placeholder="အနည်းဆုံး ၆ လုံး" />
+      <input id="authPassword" type="password" placeholder="အနည်းဆုံး ၆ လုံး" autocomplete="current-password" />
 
       <div id="registerExtra" class="hidden">
         <label>အမည် / ဌာန</label>
@@ -271,12 +271,335 @@
       addDoc, updateDoc, serverTimestamp, query, orderBy
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-    // TODO: ကိုယ့် Firebase Console config ဖြင့် အစားထိုးပါ
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyBIVIWYc7Z6q6SWfFEVF3Li6cRsFXVT7-M",
-  authDomain: "pawnshop-manager-1a077.firebaseapp.com",
-  projectId: "pawnshop-manager-1a077",
-  storageBucket: "pawnshop-manager-1a077.firebasestorage.app",
-  messagingSenderId: "601357673811",
-  appId: "1:601357673811:web:42da142b2bddd3d1bfada6",
-  measurementId: "G-6E33C94JXK",}
+      authDomain: "pawnshop-manager-1a077.firebaseapp.com",
+      projectId: "pawnshop-manager-1a077",
+      storageBucket: "pawnshop-manager-1a077.firebasestorage.app",
+      messagingSenderId: "601357673811",
+      appId: "1:601357673811:web:42da142b2bddd3d1bfada6",
+      measurementId: "G-6E33C94JXK"
+    };
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let authMode = "login";
+    let currentUser = null;
+    let currentProfile = null;
+    let pawnsCache = [];
+
+    function showError(msg) {
+      const el = document.getElementById("authError");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+
+    function clearError() {
+      const el = document.getElementById("authError");
+      el.textContent = "";
+      el.classList.add("hidden");
+    }
+
+    function setBusy(btn, busy, text) {
+      if (!btn) return;
+      btn.disabled = busy;
+      if (text) btn.textContent = text;
+    }
+
+    window.switchAuthMode = function(mode) {
+      authMode = mode;
+      clearError();
+      document.getElementById("pendingBox").classList.add("hidden");
+
+      const tabLogin = document.getElementById("tabLogin");
+      const tabRegister = document.getElementById("tabRegister");
+      const regExtra = document.getElementById("registerExtra");
+      const submitBtn = document.getElementById("authSubmitBtn");
+      const passInput = document.getElementById("authPassword");
+
+      if (mode === "login") {
+        tabLogin.classList.remove("secondary");
+        tabRegister.classList.add("secondary");
+        regExtra.classList.add("hidden");
+        submitBtn.textContent = "Login ဝင်မည်";
+        passInput.setAttribute("autocomplete", "current-password");
+      } else {
+        tabRegister.classList.remove("secondary");
+        tabLogin.classList.add("secondary");
+        regExtra.classList.remove("hidden");
+        submitBtn.textContent = "Register လုပ်မည်";
+        passInput.setAttribute("autocomplete", "new-password");
+      }
+    };
+
+    window.handleAuthSubmit = async function() {
+      clearError();
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const name = document.getElementById("authName").value.trim();
+      const btn = document.getElementById("authSubmitBtn");
+
+      if (!email || !password) {
+        showError("Email နှင့် Password ဖြည့်ပါ။");
+        return;
+      }
+      if (password.length < 6) {
+        showError("Password သည် အနည်းဆုံး ၆ လုံး ရှိရပါမည်။");
+        return;
+      }
+
+      setBusy(btn, true, authMode === "login" ? "Login ဝင်နေသည်..." : "Register လုပ်နေသည်...");
+      try {
+        if (authMode === "login") {
+          await signInWithEmailAndPassword(auth, email, password);
+        } else {
+          const cred = await createUserWithEmailAndPassword(auth, email, password);
+          const usersSnap = await getDocs(collection(db, "users"));
+          const isFirstUser = usersSnap.empty;
+          await setDoc(doc(db, "users", cred.user.uid), {
+            email,
+            name: name || email.split("@")[0],
+            role: isFirstUser ? "owner" : "staff",
+            status: isFirstUser ? "approved" : "pending",
+            createdAt: serverTimestamp()
+          });
+        }
+      } catch (err) {
+        showError((err && err.code ? err.code + ": " : "") + (err && err.message ? err.message : "Authentication မအောင်မြင်ပါ။"));
+      } finally {
+        setBusy(btn, false, authMode === "login" ? "Login ဝင်မည်" : "Register လုပ်မည်");
+      }
+    };
+
+    window.recheckApproval = async function() {
+      if (!currentUser) return;
+      clearError();
+      await loadUserGate(currentUser);
+    };
+
+    window.logoutUser = async function() {
+      clearError();
+      await signOut(auth);
+    };
+
+    async function loadUserGate(user) {
+      currentUser = user;
+      const userRef = doc(db, "users", user.uid);
+      const snap = await getDoc(userRef);
+
+      if (!snap.exists()) {
+        const usersSnap = await getDocs(collection(db, "users"));
+        const isFirstUser = usersSnap.empty;
+        const profile = {
+          email: user.email || "",
+          name: (user.email || "user").split("@")[0],
+          role: isFirstUser ? "owner" : "staff",
+          status: isFirstUser ? "approved" : "pending",
+          createdAt: serverTimestamp()
+        };
+        await setDoc(userRef, profile);
+        currentProfile = profile;
+      } else {
+        currentProfile = snap.data();
+      }
+
+      if (currentProfile.status !== "approved") {
+        document.getElementById("authGate").classList.remove("hidden");
+        document.getElementById("mainApp").classList.add("hidden");
+        const box = document.getElementById("pendingBox");
+        box.classList.remove("hidden");
+        document.getElementById("pendingMeta").textContent =
+          `Account: ${currentProfile.email} | Status: ${currentProfile.status}`;
+        return;
+      }
+
+      document.getElementById("authGate").classList.add("hidden");
+      document.getElementById("mainApp").classList.remove("hidden");
+      document.getElementById("userRoleLabel").textContent =
+        `${currentProfile.name || currentProfile.email} (${currentProfile.role})`;
+
+      const navUsers = document.getElementById("navUsers");
+      if (currentProfile.role === "owner") {
+        navUsers.classList.remove("hidden");
+      } else {
+        navUsers.classList.add("hidden");
+      }
+
+      await loadPawns();
+      if (currentProfile.role === "owner") {
+        await loadUsers();
+      }
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        currentUser = null;
+        currentProfile = null;
+        document.getElementById("mainApp").classList.add("hidden");
+        document.getElementById("authGate").classList.remove("hidden");
+        document.getElementById("pendingBox").classList.add("hidden");
+        return;
+      }
+      try {
+        await loadUserGate(user);
+      } catch (err) {
+        document.getElementById("authGate").classList.remove("hidden");
+        showError((err && err.code ? err.code + ": " : "") + (err && err.message ? err.message : "Profile မဖတ်နိုင်ပါ။"));
+      }
+    });
+
+    window.switchView = function(viewName) {
+      if (viewName === "users" && currentProfile?.role !== "owner") return;
+      ["dashboard", "new", "list", "users"].forEach((v) => {
+        const sec = document.getElementById("view-" + v);
+        if (sec) sec.classList.toggle("hidden", v !== viewName);
+      });
+      document.querySelectorAll(".nav button").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.v === viewName);
+      });
+      if (viewName === "list") renderPawns();
+      if (viewName === "users" && currentProfile?.role === "owner") loadUsers();
+    };
+
+    async function loadPawns() {
+      const q = query(collection(db, "pawns"), orderBy("createdAt", "desc"));
+      const snap = await getDocs(q);
+      pawnsCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      updateStats();
+      renderPawns();
+    }
+
+    function updateStats() {
+      let principal = 0, activeCount = 0, closedCount = 0, estInterest = 0;
+      for (const p of pawnsCache) {
+        const amt = Number(p.amount || 0);
+        const rate = Number(p.rate || 0);
+        const months = Number(p.months || 1);
+        if (p.status === "closed") {
+          closedCount++;
+        } else {
+          activeCount++;
+          principal += amt;
+          estInterest += amt * (rate / 100) * months;
+        }
+      }
+      document.getElementById("statPrincipal").textContent = principal.toLocaleString();
+      document.getElementById("statActiveCount").textContent = String(activeCount);
+      document.getElementById("statInterest").textContent = Math.round(estInterest).toLocaleString();
+      document.getElementById("statClosedCount").textContent = String(closedCount);
+    }
+
+    window.addPawn = async function() {
+      const customer = document.getElementById("pCustomer").value.trim();
+      const phone = document.getElementById("pPhone").value.trim();
+      const item = document.getElementById("pItem").value.trim();
+      const amount = Number(document.getElementById("pAmount").value || 0);
+      const rate = Number(document.getElementById("pRate").value || 0);
+      const months = Number(document.getElementById("pMonths").value || 1);
+
+      if (!customer || !item || amount <= 0) {
+        alert("ဖောက်သည်အမည်၊ ပစ္စည်း နှင့် အပေါင်ငွေ မှန်ကန်စွာဖြည့်ပါ။");
+        return;
+      }
+
+      await addDoc(collection(db, "pawns"), {
+        customer, phone, item, amount, rate, months,
+        status: "active",
+        createdBy: currentUser?.email || "",
+        createdAt: serverTimestamp()
+      });
+
+      document.getElementById("pCustomer").value = "";
+      document.getElementById("pPhone").value = "";
+      document.getElementById("pItem").value = "";
+      document.getElementById("pAmount").value = "";
+      await loadPawns();
+      switchView("list");
+    };
+
+    window.renderPawns = function() {
+      const term = (document.getElementById("searchInput")?.value || "").trim().toLowerCase();
+      const tbody = document.getElementById("pawnTableBody");
+      const rows = pawnsCache.filter((p) =>
+        !term ||
+        String(p.customer || "").toLowerCase().includes(term) ||
+        String(p.item || "").toLowerCase().includes(term)
+      );
+
+      tbody.innerHTML = rows.map((p) => {
+        const isClosed = p.status === "closed";
+        const badge = isClosed
+          ? `<span class="badge b-closed">ရွေးယူပြီး</span>`
+          : `<span class="badge b-active">တက်ကြွ</span>`;
+        const actionBtn = isClosed
+          ? ""
+          : `<button type="button" class="small success" onclick="closePawn('${p.id}')">ရွေးယူပြီး</button>`;
+        return `
+          <tr>
+            <td>${escapeHtml(p.customer)}<br><small style="color:#6b7280">${escapeHtml(p.phone || "")}</small></td>
+            <td>${escapeHtml(p.item)}</td>
+            <td>${Number(p.amount || 0).toLocaleString()}</td>
+            <td>${badge}</td>
+            <td>${actionBtn}</td>
+          </tr>
+        `;
+      }).join("");
+    };
+
+    window.closePawn = async function(id) {
+      await updateDoc(doc(db, "pawns", id), { status: "closed", closedAt: serverTimestamp() });
+      await loadPawns();
+    };
+
+    async function loadUsers() {
+      const snap = await getDocs(collection(db, "users"));
+      const tbody = document.getElementById("usersTableBody");
+      tbody.innerHTML = snap.docs.map((d) => {
+        const u = d.data();
+        const badgeClass = u.status === "approved" ? "b-active" : "b-pending";
+        const btn = u.status === "approved"
+          ? `<button type="button" class="small secondary" onclick="setUserStatus('${d.id}','pending')">Suspend</button>`
+          : `<button type="button" class="small success" onclick="setUserStatus('${d.id}','approved')">Approve</button>`;
+        return `
+          <tr>
+            <td>${escapeHtml(u.name || "")}<br><small style="color:#6b7280">${escapeHtml(u.email || "")}</small></td>
+            <td>${escapeHtml(u.role || "staff")}</td>
+            <td><span class="badge ${badgeClass}">${escapeHtml(u.status || "pending")}</span></td>
+            <td>${btn}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    window.setUserStatus = async function(uid, status) {
+      await updateDoc(doc(db, "users", uid), { status });
+      await loadUsers();
+    };
+
+    window.exportCSV = function() {
+      const header = ["Customer,Phone,Item,Amount,Rate,Months,Status"];
+      const lines = pawnsCache.map((p) =>
+        [p.customer, p.phone, p.item, p.amount, p.rate, p.months, p.status]
+          .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")
+      );
+      const blob = new Blob(["\uFEFF" + header.concat(lines).join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "pawns.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
